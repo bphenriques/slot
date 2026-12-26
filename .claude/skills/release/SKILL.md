@@ -13,7 +13,7 @@ description: Commit, push and tag a vX.Y.Z-bphenriques.N release of this fork, t
    cargo-zigbuild rsync file curl unzip bun pkg-config alsa-lib udev cargo-nextest git proot`,
    with `CARGO_NET_GIT_FETCH_WITH_CLI=true`), then `git push origin <tag>`. It runs `check:music`,
    then
-   lint, lint:device, lint:nds, the suite minus the 59 vendored-core tests (they need a core an
+   lint, lint:device, lint:nds, the suite minus the 60 vendored-core tests (they need a core an
    x86_64 host can load; upstream ran them on its own host, on this release) and test:card on HEAD
    in a clean worktree, and tags HEAD with the `Checked:` header the workflow demands. Takes about
    half an hour once the check cache is warm; it must see a clean tree. test:card runs under

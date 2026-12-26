@@ -159,7 +159,7 @@ tasks:
       SHA:
         sh: git rev-parse HEAD
       WT: '{{.ROOT_DIR}}/.worktrees/release-check'
-      SKIP: " + (test(/two_armgba_consoles_trade_multiplayer|two_different_games_link_like_a_cable|a_session_outlives_its_peer_leaving_cleanly|normal_mode_32_bit_crosses|normal_mode_8_bit_crosses|the_cable_keeps_every_word_in_turn|a_live_armgba_session_withholds_fast_forward|a_raw_ram_cheat_writes_armgbas_memory|real_cores_expose_game_boy_color|a_game_the_link_core_cannot_load_shows_the_join_failure|a_kid_whose_own_core_will_not_reload_goes_back_to_the_shelf/))"
+      SKIP: " + (test(/two_armgba_consoles_trade_multiplayer|two_different_games_link_like_a_cable|a_session_outlives_its_peer_leaving_cleanly|normal_mode_32_bit_crosses|normal_mode_8_bit_crosses|the_cable_keeps_every_word_in_turn|a_live_armgba_session_withholds_fast_forward|a_raw_ram_cheat_writes_armgbas_memory|real_cores_expose_game_boy_color|a_game_the_link_core_cannot_load_shows_the_join_failure|a_kid_whose_own_core_will_not_reload_goes_back_to_the_shelf|gbc_rtc_advances_across_resume_and_armgba_to_mgba_transfer/))"
       # The same in the serial batch, whose tests the real mgba, gpSP and Gambatte need; libtest
       # --skip is a substring match, so one flag per test; empty means no flags at all.
       SKIP_CARGO_CORE_TESTS: >-
@@ -223,9 +223,9 @@ tasks:
       - ln -s "{{.ROOT_DIR}}/vendor" "{{.WT}}/vendor"
       - cd "{{.WT}}" && CARGO_TARGET_DIR="{{.ROOT_DIR}}/target-check" task lint lint:device lint:nds
       - >-
-        cd "{{.WT}}" && sh -c 'echo "skipping 59 tests that need a vendored core to load: 11 in the
+        cd "{{.WT}}" && sh -c 'echo "skipping 60 tests that need a vendored core to load: 12 in the
         nextest phase (the seven armbga_link cable and session tests, armbga_cheats'"'"'s raw RAM
-        cheat, achievement_memory'"'"'s real_cores, the two link_invites core-loading tests) and 48
+        cheat, achievement_memory'"'"'s real_cores, the two link_invites core-loading tests, rtc'"'"'s armGBA-to-mGBA clock) and 48
         in the serial batch (mgba_link, gpsp, core_options, bios, core, link_ui). The aarch64 vendor
         cores cannot load on this x86_64 host, so the mock stands in and they fail; upstream tested
         them on its own host, on this release."'
@@ -239,9 +239,9 @@ tasks:
       - git worktree remove --force "{{.WT}}"
       - >-
         git tag -a "{{.VERSION}}" -m "slot {{.VERSION}}" -m "Checked: {{.SHA}}"
-        -m "The suite ran without the 59 tests that need a vendored core to load: 11 in the nextest
+        -m "The suite ran without the 60 tests that need a vendored core to load: 12 in the nextest
         phase (the seven armbga_link cable and session tests, armbga_cheats' raw RAM cheat,
-        achievement_memory's real_cores, the two link_invites core-loading tests) and 48 in the
+        achievement_memory's real_cores, the two link_invites core-loading tests, rtc's armGBA-to-mGBA clock) and 48 in the
         serial cargo-test batch (mgba_link, gpsp, core_options, bios, core, link_ui). The aarch64
         vendor cores cannot load on this x86_64 host, so the mock stands in and they fail; upstream
         tested them on its own host, on this release." {{.SHA}}
