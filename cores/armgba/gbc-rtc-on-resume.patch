@@ -1,0 +1,112 @@
+--- a/libretro/gb-arq_gb.c
++++ b/libretro/gb-arq_gb.c
+@@ -454,7 +454,7 @@
+ 
+ // Loads the clock from the .rtc file, arqGBA's, mGBA's or gambatte-libretro's, and advances it by the
+ // time the game was off, when the host clock can tell, except in Game Time.
+-static void readRtcFile(void) {
++static bool readRtcFile(void) {
+ 	s->rtcPending = false;
+ 	unsigned long long const now = time(NULL);
+ 	const unsigned char* const file = s->rtcFile;
+@@ -467,7 +467,7 @@
+ 			// gambatte-libretro's: the minutes and days since the clock's start.
+ 			unsigned long long const base = get64(file + RTC_BASE);
+ 			if (!base || base < SANE_TIME / 2 || now < SANE_TIME || base > now) {
+-				return;
++				return false;
+ 			}
+ 			gbHuc3Get(s->gb, state);
+ 			memset(state, 0, 4);
+@@ -479,10 +479,11 @@
+ 			runHuC3(state, now - saved);
+ 		}
+ 		gbHuc3Set(s->gb, state);
+-		return;
++		return true;
+ 	}
+ 	uint32_t r[11] = { 0 };
+ 	bool const ours = !memcmp(file + RTC_MAGIC, "aGBm", 4), older = !memcmp(file + RTC_MAGIC, "aGBc", 4);
++	bool loaded = false;
+ 	s->clockMoved = s->clockShort = 0;
+ 	if (older) {
+ 		const unsigned char* const regs = file + RTC_REGS;
+@@ -492,6 +493,7 @@
+ 		}
+ 		r[RTC_C] = get32(regs + 5);
+ 		s->clockMoved = (long long) get64(file + OLD_OFFSET);
++		loaded = true;
+ 	} else if (ours || mgbaFile(file, now)) {
+ 		static const int fields[5] = { RTC_S, RTC_M, RTC_H, RTC_DL, RTC_DH };
+ 		for (int i = 0; i < 5; ++i) {
+@@ -504,6 +506,7 @@
+ 			s->clockMoved = (long long) get64(file + RTC_MOVED);
+ 			s->clockShort = (long long) get64(file + RTC_SHORT);
+ 		}
++		loaded = true;
+ 	} else {
+ 		// gambatte-libretro's: the clock shows the time since its start, unless that start is in the
+ 		// future.
+@@ -513,6 +516,7 @@
+ 			for (int i = 0; i < 5; ++i) {
+ 				r[i + RTC_LATCHED] = r[i];
+ 			}
++			loaded = true;
+ 		}
+ 		saved = 0;
+ 	}
+@@ -528,6 +532,7 @@
+ 	}
+ 	moveBy(s, r, clockOffset);
+ 	gbRtcSet(s->gb, r);
++	return loaded;
+ }
+ 
+ static void writeRtcFile(void) {
+@@ -1885,8 +1890,9 @@
+ 	laptopSlotIn = in;
+ }
+ 
+-// On the device's time, a loaded state leaves the clock as it was, as the Advance's does, except
+-// before the first frame, where the state's clock wins over the .rtc file.
++// On the device's time, a loaded state leaves the clock as it was, as the Advance's does. Before
++// the first frame, if the frontend supplied a valid .rtc file, load and advance it first so
++// resuming from a saved state does not rewind the cartridge clock.
+ static bool loadOne(const void* data, size_t size) {
+ 	if (!s->gb || size < partsSize(s)) {
+ 		return false;
+@@ -1898,10 +1904,17 @@
+ 		return false;
+ 	}
+ 	at += sizeof(mark);
+-	uint32_t clock[11];
+-	bool const keepClock = deviceClock && hasMbc3Clock(s) && !s->rtcPending;
+-	if (keepClock) {
++	bool const pending = s->rtcPending;
++	bool const hasRtc = hasMbc3Clock(s) || hasHuC3(s);
++	bool const loadedRtc = !gameTime && !netplayStates && pending && hasRtc && readRtcFile();
++	uint32_t clock[11];
++	unsigned char huc3[HUC3_STATE];
++	bool const keepMbc3 = (pending ? loadedRtc : deviceClock) && hasMbc3Clock(s);
++	bool const keepHuc3 = pending && loadedRtc && hasHuC3(s);
++	if (keepMbc3) {
+ 		gbRtcGet(s->gb, clock);
++	} else if (keepHuc3) {
++		gbHuc3Get(s->gb, huc3);
+ 	}
+ 	// The ROM the state ran (the system's or the slot cartridge's) goes in first, for the state's banks,
+ 	// swapped in as the laptop swaps it: gbLoadState takes a state only for the cartridge in, by what
+@@ -1953,10 +1966,11 @@
+ 		setCapacitor(s);
+ 	}
+ 	setColors();
+-	// A state holds the clock, so one loaded before the first frame wins over the .rtc file.
+ 	s->rtcPending = false;
+-	if (keepClock) {
++	if (keepMbc3) {
+ 		gbRtcSet(s->gb, clock);
++	} else if (keepHuc3) {
++		gbHuc3Set(s->gb, huc3);
+ 	}
+ 	gbRtcSetRealTime(s->gb, deviceClock);
+ 	return true;

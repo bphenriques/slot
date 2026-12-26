@@ -290,6 +290,7 @@ fn fast_forward_steps_through_its_speeds_wraps_at_both_ends_and_saves_each_one()
 struct RefreshPanel {
     root: PathBuf,
     requests: Arc<Mutex<Vec<bool>>>,
+    events: Arc<Mutex<Vec<String>>>,
     supported: bool,
     high: bool,
     fail_high: bool,
@@ -302,6 +303,7 @@ impl PowerPlatform for RefreshPanel {
 
     fn set_high_refresh(&mut self, high: bool) -> bool {
         self.requests.lock().unwrap().push(high);
+        self.events.lock().unwrap().push(format!("refresh:{high}"));
         self.high = high && !self.fail_high;
         !high || !self.fail_high
     }
@@ -310,7 +312,12 @@ impl PowerPlatform for RefreshPanel {
         self.high
     }
 
-    fn set_backlight(&mut self, _: u8) {}
+    fn set_backlight(&mut self, step: u8) {
+        self.events
+            .lock()
+            .unwrap()
+            .push(format!("backlight:{step}"));
+    }
 
     fn battery(&self) -> Option<Battery> {
         None
@@ -343,22 +350,31 @@ impl PowerPlatform for RefreshPanel {
     fn set_rumble(&mut self, _: u16) {}
 }
 
-fn refresh_panel(
+type RefreshRequests = Arc<Mutex<Vec<bool>>>;
+type RefreshEvents = Arc<Mutex<Vec<String>>>;
+
+fn refresh_panel(a: &mut App, root: &Path, supported: bool, fail_high: bool) -> RefreshRequests {
+    refresh_panel_with_events(a, root, supported, fail_high).0
+}
+
+fn refresh_panel_with_events(
     a: &mut App,
     root: &Path,
     supported: bool,
     fail_high: bool,
-) -> Arc<Mutex<Vec<bool>>> {
+) -> (RefreshRequests, RefreshEvents) {
     let requests = Arc::new(Mutex::new(Vec::new()));
+    let events = Arc::new(Mutex::new(Vec::new()));
     let panel = RefreshPanel {
         root: root.to_path_buf(),
         requests: requests.clone(),
+        events: events.clone(),
         supported,
         high: false,
         fail_high,
     };
     a.set_power(Power::new(Box::new(panel), Duration::from_secs(60)));
-    requests
+    (requests, events)
 }
 
 #[test]
@@ -1901,9 +1917,54 @@ fn an_explicit_60_hz_diagnostic_setting_is_honoured_at_boot() {
         high_refresh: false,
         ..SlotState::default()
     });
-    let requests = refresh_panel(&mut a, d.path(), true, false);
+    let (requests, events) = refresh_panel_with_events(&mut a, d.path(), true, false);
     assert_eq!(*requests.lock().unwrap(), [false]);
+    assert_eq!(*events.lock().unwrap(), ["refresh:false", "backlight:6"]);
     assert!(!read_slot_state(d.path()).high_refresh);
+}
+
+#[test]
+fn cold_boot_blanks_the_backlight_while_switching_to_high_refresh() {
+    let (d, mut a, _) = on_carousel();
+    let (_, events) = refresh_panel_with_events(&mut a, d.path(), true, false);
+    assert_eq!(
+        *events.lock().unwrap(),
+        ["backlight:0", "refresh:true", "backlight:6"]
+    );
+}
+
+#[test]
+fn screen_general_shows_active_refresh_rate_as_read_only() {
+    let (d, mut a, _) = on_carousel();
+    refresh_panel(&mut a, d.path(), true, false);
+    assert_eq!(a.refresh_hz(), 120);
+    assert_eq!(
+        a.quick_value(QuickRow::RefreshRate),
+        Some(QuickValue::Hz120)
+    );
+
+    open_at(&mut a, QuickRow::RefreshRate);
+    let before = std::fs::read(d.path().join("Config/slot.state")).unwrap();
+    press(&mut a, Btn::A);
+    press(&mut a, Btn::Left);
+    press(&mut a, Btn::Right);
+    assert_eq!(a.quick_menu(), Some(QuickRow::RefreshRate));
+    assert_eq!(
+        a.quick_value(QuickRow::RefreshRate),
+        Some(QuickValue::Hz120)
+    );
+    assert_eq!(
+        std::fs::read(d.path().join("Config/slot.state")).unwrap(),
+        before
+    );
+
+    let (d2, mut a2, _) = on_carousel();
+    refresh_panel(&mut a2, d2.path(), true, true);
+    assert_eq!(a2.refresh_hz(), 60);
+    assert_eq!(
+        a2.quick_value(QuickRow::RefreshRate),
+        Some(QuickValue::Hz60)
+    );
 }
 
 #[test]
@@ -2137,4 +2198,19 @@ fn battery_display_steps_through_its_three_choices_and_is_saved() {
         a.quick_value(QuickRow::BatteryDisplay),
         Some(QuickValue::Percentage)
     );
+}
+
+#[test]
+fn light_theme_quick_menu_uses_light_status_ink_on_single_panel() {
+    let (_d, mut a, _) = on_carousel_with(SlotState {
+        appearance: Appearance::Light,
+        ..SlotState::default()
+    });
+    assert_eq!(a.status_ink(), slot_ui::footer_ink(true));
+    a.apply(Action::QuickMenu);
+    assert!(matches!(a.phase(), Phase::QuickMenu { .. }));
+    assert_eq!(a.status_ink(), slot_ui::footer_ink(false));
+    press(&mut a, Btn::B);
+    assert!(matches!(a.phase(), Phase::Shelf));
+    assert_eq!(a.status_ink(), slot_ui::footer_ink(true));
 }

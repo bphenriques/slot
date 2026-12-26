@@ -21,6 +21,7 @@ pub struct DeviceInput {
     held: Vec<Btn>,
     pending: Arc<Mutex<Vec<RawEvent>>>,
     stick: Arc<AtomicBool>,
+    right_stick: Arc<AtomicBool>,
     hall: Option<PathBuf>,
     lid_shut: Option<bool>,
     next_lid_poll: Millis,
@@ -28,9 +29,10 @@ pub struct DeviceInput {
 }
 
 impl DeviceInput {
-    pub fn open(keymap: Keymap, root: &Path) -> Self {
-        DeviceInput::open_in(
+    pub fn open(keymap: Keymap, right_stick: bool, root: &Path) -> Self {
+        DeviceInput::open_in_with(
             keymap,
+            right_stick,
             Path::new(DEV),
             Path::new(SYS),
             root,
@@ -39,16 +41,34 @@ impl DeviceInput {
     }
 
     pub fn open_in(keymap: Keymap, dev: &Path, sys: &Path, root: &Path, trace: bool) -> Self {
+        DeviceInput::open_in_with(keymap, false, dev, sys, root, trace)
+    }
+
+    pub fn open_in_with(
+        keymap: Keymap,
+        right_stick: bool,
+        dev: &Path,
+        sys: &Path,
+        root: &Path,
+        trace: bool,
+    ) -> Self {
         let trace = trace
             .then(|| Trace::start(keymap, root, dev, sys))
             .flatten();
-        DeviceInput::open_traced(keymap, dev, sys, trace)
+        DeviceInput::open_traced(keymap, right_stick, dev, sys, trace)
     }
 
-    fn open_traced(keymap: Keymap, dev: &Path, sys: &Path, trace: Option<Arc<Trace>>) -> Self {
+    fn open_traced(
+        keymap: Keymap,
+        right_stick: bool,
+        dev: &Path,
+        sys: &Path,
+        trace: Option<Arc<Trace>>,
+    ) -> Self {
         let pending: Arc<Mutex<Vec<RawEvent>>> = Arc::new(Mutex::new(Vec::new()));
         let main = std::thread::current();
         let stick = Arc::new(AtomicBool::new(false));
+        let right_stick = Arc::new(AtomicBool::new(right_stick));
         let mut held = Vec::new();
         for node in keymap.pick_devices(dev, sys) {
             for b in keymap.held_keys(&node) {
@@ -64,11 +84,14 @@ impl DeviceInput {
             quicken_poll(sys, &node);
             let queue = pending.clone();
             let steers = stick.clone();
+            let rstick = right_stick.clone();
             let name = node.display().to_string();
             let (trace, main) = (trace.clone(), main.clone());
             let spawned = std::thread::Builder::new()
                 .name(format!("slot-input-{name}"))
-                .spawn(move || read_node(keymap, &node, &queue, &steers, trace.as_deref(), &main));
+                .spawn(move || {
+                    read_node(keymap, &node, &queue, &steers, &rstick, trace.as_deref(), &main)
+                });
             if let Err(e) = spawned {
                 eprintln!("slot: input {name}: {e}");
             }
@@ -77,6 +100,7 @@ impl DeviceInput {
             held,
             pending,
             stick,
+            right_stick,
             hall: find_hall(Path::new(PSY)),
             lid_shut: None,
             next_lid_poll: 0,
@@ -125,6 +149,7 @@ fn read_node(
     node: &Path,
     queue: &Mutex<Vec<RawEvent>>,
     steers: &AtomicBool,
+    right_stick: &AtomicBool,
     trace: Option<&Trace>,
     main: &Thread,
 ) {
@@ -162,6 +187,7 @@ fn read_node(
             match hat.takes(ev) {
                 true => {
                     hat.steer_with_stick(steers.load(Ordering::Relaxed));
+                    hat.enable_right_stick(right_stick.load(Ordering::Relaxed));
                     events.extend(hat.feed(ev));
                 }
                 false => events.extend(keymap.to_raw(ev)),
@@ -228,6 +254,10 @@ impl DeviceInput {
 
     pub fn steer_with_stick(&self, on: bool) {
         self.stick.store(on, Ordering::Relaxed);
+    }
+
+    pub fn enable_right_stick(&self, on: bool) {
+        self.right_stick.store(on, Ordering::Relaxed);
     }
 
     fn read_lid(&self) -> Option<bool> {

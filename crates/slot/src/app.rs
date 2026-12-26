@@ -2944,6 +2944,10 @@ impl App {
                 0 => QuickValue::Off,
                 n => QuickValue::level(n),
             }),
+            QuickRow::RefreshRate => Some(match self.refresh_hz() {
+                120 => QuickValue::Hz120,
+                _ => QuickValue::Hz60,
+            }),
             QuickRow::ScreenGeneral => None,
             QuickRow::FastForward => QuickValue::speed(self.state.ff_speed),
             QuickRow::FastForwardSound => Some(QuickValue::flag(self.state.ff_sound)),
@@ -3147,7 +3151,7 @@ impl App {
         match self.panel {
             (720, 480) => "RG SP",
             (640, 480) => "RG35XXSP",
-            _ => "slot",
+            _ => "slotty",
         }
     }
 
@@ -4939,14 +4943,18 @@ impl App {
         self.state.ff_speed != 0 && !self.link_active()
     }
 
-    pub fn end_link(&mut self) {
-        let live = self.link.is_some();
+    fn clear_link_state(&mut self) {
         self.ble_off();
         self.end_switch();
         self.join_target = None;
         self.link = None;
         self.link_player = None;
         self.sync_link_badge();
+    }
+
+    pub fn end_link(&mut self) {
+        let live = self.link.is_some();
+        self.clear_link_state();
         self.radio_bye = Some(self.now() + RADIO_BYE_MS);
         if !live {
             self.radio_down();
@@ -5016,13 +5024,26 @@ impl App {
         self.hud.set_link(badge);
     }
 
+    pub fn refresh_hz(&self) -> u32 {
+        if self.power.as_ref().is_some_and(Power::high_refresh_enabled) {
+            120
+        } else {
+            60
+        }
+    }
+
     pub fn take_sfx(&mut self) -> Option<Sfx> {
         self.sfx.take()
     }
 
     pub fn set_power(&mut self, mut power: Power) {
-        if power.supports_high_refresh() && !power.set_high_refresh(self.state.high_refresh) {
-            self.state.high_refresh = false;
+        if power.supports_high_refresh() {
+            if self.state.high_refresh {
+                power.set_backlight(0);
+            }
+            if !power.set_high_refresh(self.state.high_refresh) {
+                self.state.high_refresh = false;
+            }
         }
         power.set_backlight(self.state.brightness + 1);
         self.headphones = power.headphones();
@@ -5254,6 +5275,7 @@ impl App {
     pub fn status_ink(&self) -> [u8; 3] {
         match self.phase {
             Phase::Playing { .. } | Phase::Polaroids { .. } => footer_ink(false),
+            Phase::QuickMenu { .. } if !self.two_panels => footer_ink(false),
             _ => footer_ink(self.light()),
         }
     }
@@ -6841,7 +6863,7 @@ impl App {
             QuickRow::RommDisconnect => {
                 self.romm_jobs.ask(RommJob::Disconnect(self.romm.clone()));
             }
-            QuickRow::RommStatus | QuickRow::RommPairedServer => {}
+            QuickRow::RommStatus | QuickRow::RommPairedServer | QuickRow::RefreshRate => {}
             QuickRow::Screen
             | QuickRow::ScreenGeneral
             | QuickRow::Game
@@ -7319,6 +7341,7 @@ impl App {
             | QuickRow::RommStatus
             | QuickRow::RommPairedServer
             | QuickRow::RommDisconnect
+            | QuickRow::RefreshRate
             | QuickRow::Nickname
             | QuickRow::Server
             | QuickRow::Music => return,
@@ -9285,8 +9308,10 @@ impl App {
             false => back,
         };
         self.draw_side_legend(left, false, y, out);
-        let right = if row.opens() { open } else { change };
-        self.draw_side_legend(right, true, y, out);
+        if !row.read_only() {
+            let right = if row.opens() { open } else { change };
+            self.draw_side_legend(right, true, y, out);
+        }
     }
 
     fn draw_clock_legends(&self, picker: &ClockPicker, from_menu: bool, out: &mut Vec<Draw>) {
@@ -11175,7 +11200,14 @@ impl App {
             Phase::Playing { cart } | Phase::Inserting { cart, .. } => std::mem::take(cart),
             _ => return,
         };
-        self.end_link();
+        if self.link_active() || self.starting.is_some() {
+            self.end_link();
+        } else {
+            self.clear_link_state();
+            if self.state.wifi_off {
+                self.wifi_send(crate::wifi::Cmd::PowerOff);
+            }
+        }
         self.close_game_menu();
         self.flush_eject(&cart);
         self.pending = None;
@@ -14905,7 +14937,7 @@ impl App {
                 "Plug in before updating BaseOS. A installs anyway.".into(),
             ),
             UpdateState::UpToDate => (
-                "slot is up to date".into(),
+                "slotty is up to date".into(),
                 format!("{running} is the latest version."),
             ),
             UpdateState::CheckFailed => (

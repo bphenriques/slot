@@ -155,10 +155,11 @@ pub enum QuickRow {
     Reflection,
     BatteryDisplay,
     System,
+    RefreshRate,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 144 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 145 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -305,6 +306,7 @@ impl QuickRow {
         QuickRow::Reflection,
         QuickRow::BatteryDisplay,
         QuickRow::System,
+        QuickRow::RefreshRate,
     ];
 
     pub const MAIN: [QuickRow; 7] = [
@@ -433,11 +435,12 @@ impl QuickRow {
         QuickRow::ScreenGb,
     ];
 
-    pub const SCREEN_GENERAL: [QuickRow; 4] = [
+    pub const SCREEN_GENERAL: [QuickRow; 5] = [
         QuickRow::Brightness,
         QuickRow::BlueLight,
         QuickRow::Saturation,
         QuickRow::Contrast,
+        QuickRow::RefreshRate,
     ];
 
     pub const SCREEN_GBA: [QuickRow; 7] = [
@@ -535,7 +538,8 @@ impl QuickRow {
             QuickRow::Brightness
             | QuickRow::BlueLight
             | QuickRow::Saturation
-            | QuickRow::Contrast => &QuickRow::SCREEN_GENERAL,
+            | QuickRow::Contrast
+            | QuickRow::RefreshRate => &QuickRow::SCREEN_GENERAL,
             QuickRow::PlayBrightness
             | QuickRow::PlayBlueLight
             | QuickRow::PlaySaturation
@@ -734,6 +738,7 @@ impl QuickRow {
             QuickRow::BlueLight | QuickRow::PlayBlueLight => "Blue Light",
             QuickRow::Saturation | QuickRow::PlaySaturation => "Saturation",
             QuickRow::Contrast | QuickRow::PlayContrast => "Contrast",
+            QuickRow::RefreshRate => "Refresh Rate",
             QuickRow::DateTime => "Date & Time",
             QuickRow::About => "About",
             QuickRow::GbaShader => "Shader",
@@ -860,6 +865,10 @@ impl QuickRow {
             | QuickRow::GbcReflection
             | QuickRow::Reflection => "Reflection",
         }
+    }
+
+    pub fn read_only(self) -> bool {
+        self == QuickRow::RefreshRate
     }
 
     pub fn opens(self) -> bool {
@@ -1047,10 +1056,12 @@ pub enum QuickValue {
     Both,
     Icon,
     Percentage,
+    Hz60,
+    Hz120,
 }
 
 impl QuickValue {
-    pub const ALL: [QuickValue; 60] = [
+    pub const ALL: [QuickValue; 62] = [
         QuickValue::Speed1_5,
         QuickValue::Speed2,
         QuickValue::Speed3,
@@ -1111,6 +1122,8 @@ impl QuickValue {
         QuickValue::Both,
         QuickValue::Icon,
         QuickValue::Percentage,
+        QuickValue::Hz60,
+        QuickValue::Hz120,
     ];
 
     pub const LEVELS: [QuickValue; 16] = [
@@ -1207,6 +1220,8 @@ impl QuickValue {
             QuickValue::Ghosting => "Ghosting",
             QuickValue::Https => "HTTPS",
             QuickValue::Http => "HTTP",
+            QuickValue::Hz60 => "60 Hz",
+            QuickValue::Hz120 => "120 Hz",
         }
     }
 

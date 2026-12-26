@@ -529,6 +529,7 @@ struct UpdateText {
 struct AboutFace {
     tex: Option<TexId>,
     battery: Option<u8>,
+    refresh_hz: Option<u32>,
 }
 
 #[derive(Default)]
@@ -1881,7 +1882,7 @@ impl UiFaces {
                 let [not_now, repair] = repair_legends(footer_ink(false));
                 vec![
                     menu_face("Repair the SD card?"),
-                    menu_detail_face("slot restarts when it is done."),
+                    menu_detail_face("slotty restarts when it is done."),
                     not_now,
                     repair,
                 ]
@@ -2933,10 +2934,12 @@ fn sync_about(app: &mut App, compositor: &mut Compositor, state: &mut AboutFace)
         return;
     }
     let battery = app.battery().map(|b| b.percent);
-    if state.tex.is_some() && state.battery == battery {
+    let refresh_hz = Some(app.refresh_hz());
+    if state.tex.is_some() && state.battery == battery && state.refresh_hz == refresh_hz {
         return;
     }
     state.battery = battery;
+    state.refresh_hz = refresh_hz;
     let build = Build::current();
     let baseos = crate::baseos::var("BASEOS_VERSION");
     let model = crate::baseos::var("BASEOS_MODEL").unwrap_or_default();
@@ -2946,6 +2949,7 @@ fn sync_about(app: &mut App, compositor: &mut Compositor, state: &mut AboutFace)
         version: build.version,
         baseos: baseos.as_deref(),
         model: &model,
+        refresh_hz,
     };
     let face = match crate::baseos::var("BASEOS_TARGET").as_deref() {
         Some("rgdsplus") => slot_ui::ds_sticker_face(&fields),

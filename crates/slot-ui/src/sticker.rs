@@ -41,6 +41,7 @@ pub struct StickerFields<'a> {
     pub version: &'a str,
     pub baseos: Option<&'a str>,
     pub model: &'a str,
+    pub refresh_hz: Option<u32>,
 }
 
 pub const CREDITS: [&str; 12] = [
@@ -85,8 +86,13 @@ fn split_check(serial: &str) -> (&str, &str) {
 }
 
 fn version_lines(f: &StickerFields) -> Vec<String> {
-    let mut out = vec![format!("VERSION {}", f.version)];
-    out.extend(f.baseos.map(|v| format!("BASEOS {v}")));
+    let mut out = vec![format!("SLOTTY {}", f.version)];
+    match (f.baseos, f.refresh_hz) {
+        (Some(v), Some(hz)) => out.push(format!("BASEOS {v} / {hz} HZ")),
+        (Some(v), None) => out.push(format!("BASEOS {v}")),
+        (None, Some(hz)) => out.push(format!("PANEL {hz} HZ")),
+        (None, None) => {}
+    }
     out
 }
 
@@ -392,7 +398,7 @@ const DS_PANEL_H: u32 = 122;
 const DS_CASED_TRACKING: f32 = 0.3;
 
 pub const DS_CREDITS: &str = "The exquisite skeuomorphic artwork made by Markus. \
-Emulation powered by DSperate, mGBA, armGBA, gpSP and Gambatte. Type is Open Sans and \
+Emulation powered by DSperate, mGBA, arqGBA, gpSP and Gambatte. Type is Open Sans and \
 Nerd Fonts Symbols by Ryan L McIntyre. The panel mask is derived from Gigaherz's LCD3x. \
 The cart sounds are my childhood Game\u{a0}Boy and my adulthood DS\u{a0}Lite.";
 
@@ -411,9 +417,12 @@ pub fn ds_head_rows(f: &StickerFields) -> [String; 3] {
         Some(p) => format!("BATTERY: LI-ION ({p}%)"),
         None => "BATTERY: LI-ION".to_string(),
     };
-    let mut version = format!("VERSION {}", f.version);
+    let mut version = format!("SLOTTY {}", f.version);
     if let Some(os) = f.baseos {
         version.push_str(&format!("{DS_GAP}DSOS {os}"));
+    }
+    if let Some(hz) = f.refresh_hz {
+        version.push_str(&format!("{DS_GAP}{hz} HZ"));
     }
     [
         COPYRIGHT.to_string(),

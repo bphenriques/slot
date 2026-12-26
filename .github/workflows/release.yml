@@ -148,11 +148,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SLOT_REPO: ${{ github.repository }}
+          # One channel here: devices that read only stable are offered this release too.
+          STABLE_TAG: ${{ github.ref_name }}
           OUT: versions.json
         run: |
           set -eu
           bash .github/scripts/versions.sh
-          test "$(jq -r .stable.tag versions.json)" = "$GITHUB_REF_NAME"
+          test "$(jq -r .current.tag versions.json)" = "$GITHUB_REF_NAME"
           gh release upload "$GITHUB_REF_NAME" versions.json --repo "$GITHUB_REPOSITORY"
 
       - name: Publish versions.json with the site
